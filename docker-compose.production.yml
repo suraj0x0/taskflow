@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.production}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      TASKFLOW_DB_USERNAME: ${TASKFLOW_DB_USERNAME:?Set TASKFLOW_DB_USERNAME in .env.production}
+      TASKFLOW_DB_PASSWORD: ${TASKFLOW_DB_PASSWORD:?Set TASKFLOW_DB_PASSWORD in .env.production}
+    volumes:
+      - taskflow-production-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - taskflow
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      TASKFLOW_DB_URL: "jdbc:postgresql://postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env.production}"
+      TASKFLOW_DB_USERNAME: ${TASKFLOW_DB_USERNAME:?Set TASKFLOW_DB_USERNAME in .env.production}
+      TASKFLOW_DB_PASSWORD: ${TASKFLOW_DB_PASSWORD:?Set TASKFLOW_DB_PASSWORD in .env.production}
+      TASKFLOW_JWT_SECRET: ${TASKFLOW_JWT_SECRET:?Set TASKFLOW_JWT_SECRET in .env.production}
+      TASKFLOW_JWT_EXPIRATION_MS: ${TASKFLOW_JWT_EXPIRATION_MS:-86400000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - taskflow
+
+  frontend:
+    environment:
+      TASKFLOW_BACKEND_URL: "${TASKFLOW_BACKEND_URL:-http://backend:8080}"
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - taskflow
+
+networks:
+  taskflow:
+
+volumes:
+  taskflow-production-pgdata:

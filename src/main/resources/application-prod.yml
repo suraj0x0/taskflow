@@ -5,6 +5,13 @@ taskflow:
     expiration-ms: ${TASKFLOW_JWT_EXPIRATION_MS:86400000}
 
 spring:
+  datasource:
+    url: ${TASKFLOW_DB_URL}
+    username: ${TASKFLOW_DB_USERNAME}
+    password: ${TASKFLOW_DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate
+  flyway:
+    enabled: true
+    validate-on-migrate: true
